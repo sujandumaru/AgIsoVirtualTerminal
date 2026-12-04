@@ -244,6 +244,9 @@ jobs:
           # Every build signs with the same key, so a new APK installs over the previous one
           mkdir -p ~/.android
           echo "$DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          # juceaide runs on the host and needs juce_graphics' Linux packages
+          sudo apt update
+          sudo apt install -y libfreetype-dev libfontconfig1-dev
           cd android
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "cmake;3.31.6"
           JAVA_HOME=$JAVA_HOME_17_X64 ./gradlew assembleRelease
