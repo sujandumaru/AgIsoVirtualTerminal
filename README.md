@@ -49,14 +49,14 @@ This section is temporary and will be updated as progress is made on the project
 
 We are always adding new features.
 
-- **Loaded but not shown:** window masks, key groups, Aux N/O, output lists, graphic data, scaled graphics, colour maps, and working set special controls. A pool that contains them still loads.
-- **Not loaded:** animations, graphics contexts, object label reference lists, extended input attributes, external object definitions, external reference NAMEs, external object pointers, and colour palettes. The VT can't load an object pool that contains any of these, so the working set never shows up.
+- **Loaded but not shown:** window masks, key groups, Aux N/O, graphic data, scaled graphics, colour maps, working set special controls, extended input attributes, and object label reference lists. A pool that contains them still loads.
+- **Not loaded:** animations, graphics contexts, external object definitions, external reference NAMEs, external object pointers, and colour palettes. The VT can't load an object pool that contains any of these, so the working set never shows up.
 - **Commands:** Get Attribute Value, Change Object Label, Select Colour Map, Lock/Unlock Mask, Graphics Context, Select Active Working Set, and Auxiliary Capabilities are answered with "unsupported VT function" when the VT reports version 5 or later, and are ignored otherwise. Preferred Assignment is acknowledged but not stored.
 - **Other:** arbitrary audio control (only the alarm beeps play), pointing events, TAN, and OpenGL rendering (only software rendering is supported, though JUCE's software rendering is very RAM efficient compared to GL). Probably more things, to be honest.
 
 ## Download
 
-If you don't want to compile the software yourself or contribute code to this project, the [releases page](https://github.com/Open-Agriculture/AgIsoVirtualTerminal/releases) has Windows installers, macOS .dmg files, and Ubuntu .deb packages which you can use to easily run this software. Pick the .deb built for your Ubuntu version.
+If you don't want to compile the software yourself or contribute code to this project, the [releases page](https://github.com/Open-Agriculture/AgIsoVirtualTerminal/releases) has Windows installers, macOS .dmg files, Ubuntu .deb packages, a Fedora .rpm package, and a Linux AppImage which you can use to easily run this software. Pick the .deb built for your Ubuntu version. The AppImage runs on most other distros, make it executable with `chmod +x` and run it. The macOS .dmg needs macOS 11 (Big Sur) or newer, on Apple Silicon or Intel.
 
 The application checks GitHub for newer releases on launch, so you'll know when there is a new one.
 
@@ -79,6 +79,11 @@ Each implement shows up in the column on the left once it has uploaded its objec
 - "Configure > Reported Hardware Capabilities" sets the data mask size, the soft key size, and the number of soft key columns and rows that the VT reports to implements.
 - "Control > Fit masks to window" scales the data and soft key masks to fill the window.
 - "Control > Scale pools to data mask size" scales object pools that were drawn for a different data mask size to the one the VT reports.
+- The VT's own menus and dialogs follow the language code in "Configure > Language Command". Languages without a translation are shown in English.
+
+### Translations
+
+Translations are made on [Weblate](https://hosted.weblate.org/projects/agisovirtualterminal/) and kept in `translations/`. `en.json` lists every string to translate. After adding or changing a string in `TRANS()`, run `python tools/translations/extract_strings.py` to update it.
 
 ### Command line options
 
@@ -113,7 +118,7 @@ You can follow the instructions [here](https://git-scm.com/book/en/v2/Getting-St
 Ubuntu / Debian:
 ```
 sudo apt update
-sudo apt install libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev build-essential cmake pkg-config
+sudo apt install libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libglu1-mesa-dev mesa-common-dev build-essential cmake pkg-config
 ```
 
 Fedora:
@@ -152,6 +157,10 @@ cmake --build build
 ```
 
 The program ends up under `build/AgISOVirtualTerminal_artefacts/`.
+
+### Building vt-render
+
+`vt-render` is a developer tool that renders object pools to PNG files with the VT's own drawing code, for example to compare how `main` and a pull request draw a pool. See [tools/vt-render](tools/vt-render/README.md).
 
 ### Creating a Windows Installer
 

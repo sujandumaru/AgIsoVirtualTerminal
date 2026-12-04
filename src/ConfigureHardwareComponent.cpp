@@ -14,10 +14,12 @@
 #include "isobus/hardware_integration/toucan_vscp_canal.hpp"
 #elif JUCE_LINUX
 #include "isobus/hardware_integration/socket_can_interface.hpp"
+#elif JUCE_ANDROID
+#include "BluetoothLink.hpp"
 #endif
 
 ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &parent, std::vector<std::shared_ptr<isobus::CANHardwarePlugin>> &canDrivers) :
-  okButton("OK"),
+  okButton(TRANS("OK")),
   parentCANDrivers(canDrivers)
 {
 	setSize(400, 280);
@@ -27,12 +29,12 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 
 #ifdef JUCE_WINDOWS
 	hardwareInterfaceSelector.setName("Hardware Interface");
-	hardwareInterfaceSelector.setTextWhenNothingSelected("Select Hardware Interface");
+	hardwareInterfaceSelector.setTextWhenNothingSelected(TRANS("Select Hardware Interface"));
 
 #ifdef ISOBUS_WINDOWSINNOMAKERUSB2CAN_AVAILABLE
-	hardwareInterfaceSelector.addItemList({ "PEAK PCAN USB", "Innomaker2CAN", "TouCAN", "SysTec" }, 1);
+	hardwareInterfaceSelector.addItemList({ "PEAK PCAN USB", "Innomaker2CAN", "TouCAN", "SysTec", "candleLight / gs_usb (WinUSB)" }, 1);
 #else
-	hardwareInterfaceSelector.addItemList({ "PEAK PCAN USB", "Innomaker2CAN (not supported with mingw)", "TouCAN", "SysTec" }, 1);
+	hardwareInterfaceSelector.addItemList({ "PEAK PCAN USB", TRANS("Innomaker2CAN (not supported with mingw)"), "TouCAN", "SysTec", "candleLight / gs_usb (WinUSB)" }, 1);
 #endif
 	int selectedID = 1;
 
@@ -74,6 +76,22 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 	socketCANNameEditor.setSize(getWidth() - 20, 30);
 	socketCANNameEditor.setTopLeftPosition(10, 80);
 	addAndMakeVisible(socketCANNameEditor);
+#elif JUCE_ANDROID
+	hardwareInterfaceSelector.setName("AX141150");
+	hardwareInterfaceSelector.setTextWhenNothingSelected(TRANS("Select the paired AX141150"));
+	hardwareInterfaceSelector.setTextWhenNoChoicesAvailable(TRANS("No paired Bluetooth devices"));
+	const StringArray devices = BluetoothLink::paired_devices();
+	for (int i = 0; i < devices.size(); i++)
+	{
+		hardwareInterfaceSelector.addItem(devices[i].replace("\n", " - "), i + 1);
+		if (BluetoothLink::get_address().isNotEmpty() && devices[i].endsWith(BluetoothLink::get_address()))
+		{
+			hardwareInterfaceSelector.setSelectedId(i + 1, dontSendNotification);
+		}
+	}
+	hardwareInterfaceSelector.setSize(getWidth() - 20, 30);
+	hardwareInterfaceSelector.setTopLeftPosition(10, 80);
+	addAndMakeVisible(hardwareInterfaceSelector);
 #endif
 	okButton.onClick = [this, &parent]() {
 #ifdef JUCE_WINDOWS
@@ -92,6 +110,11 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 #elif JUCE_LINUX
 		std::static_pointer_cast<isobus::SocketCANInterface>(parentCANDrivers.at(0))->set_name(socketCANNameEditor.getText().toStdString());
 		isobus::CANStackLogger::info("Updated socket CAN interface name to: " + socketCANNameEditor.getText().toStdString());
+#elif JUCE_ANDROID
+		if (0 != hardwareInterfaceSelector.getSelectedId())
+		{
+			BluetoothLink::set_address(hardwareInterfaceSelector.getText().fromLastOccurrenceOf(" - ", false, false));
+		}
 #endif
 		parent.parentServer.save_settings();
 		parent.exitModalState(1);
@@ -108,22 +131,26 @@ void ConfigureHardwareComponent::paint(Graphics &graphics)
 	graphics.setColour(getLookAndFeel().findColour(Label::textColourId));
 	graphics.setFont(16.0f);
 #ifdef JUCE_WINDOWS
-	graphics.drawFittedText("Select the CAN driver to use", 10, 10, bounds.getWidth() - 20, 54, Justification::centredTop, 3);
+	graphics.drawFittedText(TRANS("Select the CAN driver to use"), 10, 10, bounds.getWidth() - 20, 54, Justification::centredTop, 3);
 #elif JUCE_LINUX
-	graphics.drawFittedText("Enter the name of the CAN interface to use (like \"can0\")", 10, 10, bounds.getWidth() - 20, 54, Justification::centredTop, 3);
+	graphics.drawFittedText(TRANS("Enter the name of the CAN interface to use (like \"can0\")"), 10, 10, bounds.getWidth() - 20, 54, Justification::centredTop, 3);
+#elif JUCE_ANDROID
+	graphics.drawFittedText(TRANS("Select the AX141150. Pair it in the Android Bluetooth settings first."), 10, 10, bounds.getWidth() - 20, 54, Justification::centredTop, 3);
 #endif
 
 	graphics.setFont(12.0f);
 
 #ifdef JUCE_WINDOWS
-	graphics.drawFittedText("Hardware Driver", hardwareInterfaceSelector.getBounds().getX(), hardwareInterfaceSelector.getBounds().getY() - 14, hardwareInterfaceSelector.getBounds().getWidth(), 12, Justification::centredLeft, 1);
+	graphics.drawFittedText(TRANS("Hardware Driver"), hardwareInterfaceSelector.getBounds().getX(), hardwareInterfaceSelector.getBounds().getY() - 14, hardwareInterfaceSelector.getBounds().getWidth(), 12, Justification::centredLeft, 1);
 
 	if (3 == hardwareInterfaceSelector.getSelectedId())
 	{
-		graphics.drawFittedText("TouCAN Serial Number", touCANSerialEditor.getBounds().getX(), touCANSerialEditor.getBounds().getY() - 14, touCANSerialEditor.getBounds().getWidth(), 12, Justification::centredLeft, 1);
+		graphics.drawFittedText(TRANS("TouCAN Serial Number"), touCANSerialEditor.getBounds().getX(), touCANSerialEditor.getBounds().getY() - 14, touCANSerialEditor.getBounds().getWidth(), 12, Justification::centredLeft, 1);
 	}
 #elif JUCE_LINUX
-	graphics.drawFittedText("Socket CAN Interface Name", socketCANNameEditor.getBounds().getX(), socketCANNameEditor.getBounds().getY() - 14, socketCANNameEditor.getBounds().getWidth(), 12, Justification::centredLeft, 1);
+	graphics.drawFittedText(TRANS("Socket CAN Interface Name"), socketCANNameEditor.getBounds().getX(), socketCANNameEditor.getBounds().getY() - 14, socketCANNameEditor.getBounds().getWidth(), 12, Justification::centredLeft, 1);
+#elif JUCE_ANDROID
+	graphics.drawFittedText(TRANS("Paired Bluetooth Device"), hardwareInterfaceSelector.getBounds().getX(), hardwareInterfaceSelector.getBounds().getY() - 14, hardwareInterfaceSelector.getBounds().getWidth(), 12, Justification::centredLeft, 1);
 #endif
 }
 
