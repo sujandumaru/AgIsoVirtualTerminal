@@ -50,40 +50,49 @@ public final class BluetoothLink
         return devices.toArray (new String[0]);
     }
 
-    // Takes ownership of driverEnd. What the driver writes waits in the socket pair until the device is connected.
-    public static void connect (Context context, String address, int driverEnd)
+    // Connects on the calling thread, so the driver's handshake only starts once the device can answer it
+    public static boolean connect (Context context, String address, int driverEnd)
     {
         ParcelFileDescriptor driver = ParcelFileDescriptor.adoptFd (driverEnd);
-        BluetoothAdapter adapter = context.getSystemService (BluetoothManager.class).getAdapter();
-        new Thread (() -> link (adapter, address, driver), "AX141150 from device").start();
+        BluetoothSocket device = null;
+        try
+        {
+            device = context.getSystemService (BluetoothManager.class).getAdapter().getRemoteDevice (address).createRfcommSocketToServiceRecord (SERIAL_PORT_PROFILE);
+            device.connect();
+        }
+        catch (IOException | RuntimeException e) // RuntimeException: no adapter, no permission, or no valid address selected
+        {
+            Log.w (TAG, "Connecting to " + address + ": " + e);
+            close (device);
+            close (driver);
+            return false;
+        }
+        Log.i (TAG, "Connected to " + address);
+        BluetoothSocket connected = device;
+        new Thread (() -> link (connected, driver), "AX141150 from device").start();
+        return true;
     }
 
     // Ends both sides when either one ends, so the driver sees a dropped Bluetooth link as a lost connection
-    private static void link (BluetoothAdapter adapter, String address, ParcelFileDescriptor driver)
+    private static void link (BluetoothSocket device, ParcelFileDescriptor driver)
     {
-        BluetoothSocket device = null;
         Thread toDevice = null;
         try
         {
-            device = adapter.getRemoteDevice (address).createRfcommSocketToServiceRecord (SERIAL_PORT_PROFILE);
-            device.connect();
-            Log.i (TAG, "Connected to " + address);
-
             InputStream fromDriver = new FileInputStream (driver.getFileDescriptor());
             OutputStream deviceOutput = device.getOutputStream();
-            BluetoothSocket connected = device;
             toDevice = new Thread (() ->
             {
                 copy (fromDriver, deviceOutput);
-                close (connected); // Wakes the device read below
+                close (device); // Wakes the device read below
             }, "AX141150 to device");
             toDevice.start();
 
             copy (device.getInputStream(), new FileOutputStream (driver.getFileDescriptor()));
         }
-        catch (IOException | RuntimeException e) // RuntimeException: no adapter, no permission, or no valid address selected
+        catch (IOException e)
         {
-            Log.w (TAG, "Bluetooth link to " + address + ": " + e);
+            Log.w (TAG, "Bluetooth link: " + e);
         }
 
         close (device);

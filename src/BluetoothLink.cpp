@@ -23,12 +23,12 @@ std::string BluetoothLink::reserve()
 	return "fd:" + std::to_string(reserved);
 }
 
-void BluetoothLink::connect()
+bool BluetoothLink::connect()
 {
 	int ends[2] = { -1, -1 };
 	if (0 != socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends))
 	{
-		return; // The driver then opens /dev/null, reads end of file and reports a lost connection
+		return false;
 	}
 	dup3(ends[1], reserved, O_CLOEXEC);
 	::close(ends[1]);
@@ -36,7 +36,7 @@ void BluetoothLink::connect()
 	// Called from open() on the message thread, which is the Java main thread: FindClass on other native threads only sees system classes
 	auto *env = getEnv();
 	LocalRef<jclass> link(env->FindClass(JAVA_CLASS));
-	env->CallStaticVoidMethod(link.get(), env->GetStaticMethodID(link.get(), "connect", "(Landroid/content/Context;Ljava/lang/String;I)V"), getAppContext().get(), javaString(address).get(), ends[0]);
+	return JNI_FALSE != env->CallStaticBooleanMethod(link.get(), env->GetStaticMethodID(link.get(), "connect", "(Landroid/content/Context;Ljava/lang/String;I)Z"), getAppContext().get(), javaString(address).get(), ends[0]);
 }
 
 void BluetoothLink::release()

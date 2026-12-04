@@ -22,8 +22,9 @@ public:
 	/// @returns The port to construct the AX141150 driver with
 	static std::string reserve();
 
-	/// @brief Puts the driver's end of a new socket pair in the reserved descriptor, and starts connecting it to the selected device
-	static void connect();
+	/// @brief Puts the driver's end of a new socket pair in the reserved descriptor, and connects it to the selected device
+	/// @returns true once connected, false if the device could not be reached
+	static bool connect();
 
 	/// @brief Points the reserved descriptor back at /dev/null once the driver has its own copy,
 	/// so the driver closing its copy is what ends the connection
@@ -54,8 +55,11 @@ public:
 
 	void open() override
 	{
-		BluetoothLink::connect();
-		AX141150Plugin::open();
+		// ponytail: blocks the message thread until the device answers or the Bluetooth page timeout (about 5 s) ends; connect off the message thread if that freeze matters
+		if (BluetoothLink::connect())
+		{
+			AX141150Plugin::open();
+		}
 		BluetoothLink::release();
 	}
 };
