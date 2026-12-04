@@ -8,6 +8,10 @@
 #include "Main.hpp"
 #include "Settings.hpp"
 
+#if JUCE_ANDROID
+#include "BluetoothLink.hpp"
+#endif
+
 AgISOVirtualTerminalApplication::MainWindow::MainWindow(juce::String name,
                                                         ASCIILogFile &canLog,
                                                         int vtNumberCmdLineArg,
@@ -34,6 +38,10 @@ AgISOVirtualTerminalApplication::MainWindow::MainWindow(juce::String name,
 #endif
 #elif defined(JUCE_MAC)
 	canDrivers.push_back(std::make_shared<isobus::MacCANPCANPlugin>(PCAN_USBBUS1));
+#elif JUCE_ANDROID
+	canDrivers.push_back(std::make_shared<isobus::AX141150Plugin>(BluetoothLink::start()));
+	// On Android 12 and later this is the BLUETOOTH_CONNECT permission the link needs
+	RuntimePermissions::request(RuntimePermissions::bluetoothMidi, [](bool) {});
 #else
 	canDrivers.push_back(std::make_shared<isobus::SocketCANInterface>("can0"));
 #endif
@@ -97,6 +105,7 @@ AgISOVirtualTerminalApplication::MainWindow::MainWindow(juce::String name,
 
 #if JUCE_IOS || JUCE_ANDROID
 	setFullScreen(true);
+	Desktop::setScreenSaverEnabled(false);
 #else
 	// ServerMainComponent adds a larger corner grip for touch screens
 	setResizable(true, false);

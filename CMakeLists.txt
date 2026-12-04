@@ -40,7 +40,7 @@ if(WIN32)
   list(APPEND CAN_DRIVER "WindowsCandleLight")
 elseif(APPLE)
   set(CAN_DRIVER "MacCANPCAN")
-else()
+elseif(NOT ANDROID)
   set(CAN_DRIVER "SocketCAN")
 endif()
 list(APPEND CAN_DRIVER "AX141150")
@@ -155,6 +155,13 @@ set(AGISOVT_SOURCES
     "src/InputStringFilter.cpp"
     "src/UILanguage.cpp")
 target_sources(AgISOVirtualTerminal PRIVATE src/Main.cpp ${AGISOVT_SOURCES})
+if(ANDROID)
+  # JUCE's Java side (com.rmsl.juce.Java) loads the app as libjuce_jni.so
+  set_target_properties(AgISOVirtualTerminal PROPERTIES OUTPUT_NAME juce_jni)
+  target_sources(AgISOVirtualTerminal PRIVATE src/BluetoothLink.cpp)
+  target_compile_definitions(AgISOVirtualTerminal
+                             PRIVATE JUCE_CORE_INCLUDE_JNI_HELPERS=1)
+endif()
 
 target_include_directories(AgISOVirtualTerminal
                            PRIVATE ${CMAKE_CURRENT_LIST_DIR}/include)

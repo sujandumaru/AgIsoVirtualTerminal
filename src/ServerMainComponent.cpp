@@ -25,6 +25,8 @@ extern "C" __declspec(dllimport) int __stdcall DestroyCaret(void);
 #include "isobus/hardware_integration/toucan_vscp_canal.hpp"
 #elif JUCE_LINUX
 #include "isobus/hardware_integration/socket_can_interface.hpp"
+#elif JUCE_ANDROID
+#include "BluetoothLink.hpp"
 #endif
 #include "isobus/isobus/can_stack_logger.hpp"
 
@@ -623,7 +625,7 @@ void ServerMainComponent::getAllCommands(juce::Array<juce::CommandID> &allComman
 	allCommands.add(static_cast<int>(CommandIDs::ScalePoolsToDataMask));
 #ifdef JUCE_WINDOWS
 	allCommands.add(static_cast<int>(CommandIDs::ConfigureCANHardware));
-#elif JUCE_LINUX
+#elif JUCE_LINUX || JUCE_ANDROID
 	allCommands.add(static_cast<int>(CommandIDs::ConfigureCANHardware));
 #endif
 }
@@ -1108,7 +1110,7 @@ PopupMenu ServerMainComponent::getMenuForIndex(int index, const juce::String &)
 
 #ifdef JUCE_WINDOWS
 			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::ConfigureCANHardware));
-#elif JUCE_LINUX
+#elif JUCE_LINUX || JUCE_ANDROID
 			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::ConfigureCANHardware));
 #endif
 		}
@@ -2360,6 +2362,11 @@ void ServerMainComponent::check_load_settings(std::shared_ptr<ValueTree> setting
 				std::static_pointer_cast<isobus::SocketCANInterface>(parentCANDrivers.at(0))->set_name("can0");
 				isobus::CANStackLogger::warn("Socket CAN interface name not yet configured. Using default of \"can0\"");
 			}
+#elif JUCE_ANDROID
+			if (!child.getProperty("AX141150Address").isVoid())
+			{
+				BluetoothLink::connect(child.getProperty("AX141150Address").toString());
+			}
 #endif
 			softKeyMaskRenderer.setTopLeftPosition(100 + dataMaskRenderer.getWidth(), 4 + juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight());
 			JuceManagedWorkingSetCache::set_softkey_mask_dimension_info(softKeyMaskDimensions);
@@ -2654,6 +2661,8 @@ void ServerMainComponent::save_settings()
 		hardwareSettings.setProperty("TouCANSerial", static_cast<int>(std::static_pointer_cast<isobus::TouCANPlugin>(parentCANDrivers.at(2))->get_serial_number()), nullptr);
 #elif JUCE_LINUX
 		hardwareSettings.setProperty("SocketCANInterface", String(std::static_pointer_cast<isobus::SocketCANInterface>(parentCANDrivers.at(0))->get_device_name()), nullptr);
+#elif JUCE_ANDROID
+		hardwareSettings.setProperty("AX141150Address", BluetoothLink::get_address(), nullptr);
 #endif
 
 		if (0xFFFFFFFF != hardwareDriverIndex)
