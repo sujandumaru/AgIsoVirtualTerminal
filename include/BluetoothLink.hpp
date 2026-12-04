@@ -9,28 +9,55 @@
 #ifndef BLUETOOTH_LINK_HPP
 #define BLUETOOTH_LINK_HPP
 
+#include "isobus/hardware_integration/axiomatic_ax141150_plugin.hpp"
+
 #include <JuceHeader.h>
 
 /// @brief Android gives apps no native Bluetooth sockets, so org.openagriculture.agisovt.BluetoothLink
-/// pumps the bytes between a Java BluetoothSocket and a socket pair that the AX141150 driver opens as "fd:N"
+/// pumps the bytes between a Java BluetoothSocket and a socket pair, which the AX141150 driver opens as "fd:N"
 class BluetoothLink
 {
 public:
-	/// @brief Creates the socket pair and starts the Java side, once per app run
+	/// @brief Reserves the descriptor N that each connection is handed to the driver in
 	/// @returns The port to construct the AX141150 driver with
-	static std::string start();
+	static std::string reserve();
+
+	/// @brief Puts the driver's end of a new socket pair in the reserved descriptor, and starts connecting it to the selected device
+	static void connect();
+
+	/// @brief Points the reserved descriptor back at /dev/null once the driver has its own copy,
+	/// so the driver closing its copy is what ends the connection
+	static void release();
 
 	/// @brief Returns "name\naddress" for each paired device, or nothing until the Bluetooth permission is granted
 	static StringArray paired_devices();
 
-	/// @brief Connects to the device with this address, and reconnects to it whenever the link drops
-	static void connect(const String &newAddress);
+	/// @brief Selects the device the next connect() connects to
+	static void set_address(const String &newAddress);
 
-	/// @brief Returns the address last passed to connect()
+	/// @brief Returns the selected device's address
 	static String get_address();
 
 private:
+	static int reserved;
 	static String address;
+};
+
+/// @brief The AX141150 driver with a new Bluetooth connection on every open(), so a dropped link closes it like a lost serial port
+class BluetoothAX141150Plugin : public isobus::AX141150Plugin
+{
+public:
+	BluetoothAX141150Plugin() :
+	  AX141150Plugin(BluetoothLink::reserve())
+	{
+	}
+
+	void open() override
+	{
+		BluetoothLink::connect();
+		AX141150Plugin::open();
+		BluetoothLink::release();
+	}
 };
 
 #endif // BLUETOOTH_LINK_HPP

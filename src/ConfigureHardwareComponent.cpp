@@ -113,7 +113,7 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 #elif JUCE_ANDROID
 		if (0 != hardwareInterfaceSelector.getSelectedId())
 		{
-			BluetoothLink::connect(hardwareInterfaceSelector.getText().fromLastOccurrenceOf(" - ", false, false));
+			BluetoothLink::set_address(hardwareInterfaceSelector.getText().fromLastOccurrenceOf(" - ", false, false));
 		}
 #endif
 		parent.parentServer.save_settings();

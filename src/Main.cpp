@@ -39,7 +39,7 @@ AgISOVirtualTerminalApplication::MainWindow::MainWindow(juce::String name,
 #elif defined(JUCE_MAC)
 	canDrivers.push_back(std::make_shared<isobus::MacCANPCANPlugin>(PCAN_USBBUS1));
 #elif JUCE_ANDROID
-	canDrivers.push_back(std::make_shared<isobus::AX141150Plugin>(BluetoothLink::start()));
+	canDrivers.push_back(std::make_shared<BluetoothAX141150Plugin>());
 	// On Android 12 and later this is the BLUETOOTH_CONNECT permission the link needs
 	RuntimePermissions::request(RuntimePermissions::bluetoothMidi, [](bool) {});
 #else

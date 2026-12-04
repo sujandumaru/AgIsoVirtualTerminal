@@ -2365,7 +2365,7 @@ void ServerMainComponent::check_load_settings(std::shared_ptr<ValueTree> setting
 #elif JUCE_ANDROID
 			if (!child.getProperty("AX141150Address").isVoid())
 			{
-				BluetoothLink::connect(child.getProperty("AX141150Address").toString());
+				BluetoothLink::set_address(child.getProperty("AX141150Address").toString());
 			}
 #endif
 			softKeyMaskRenderer.setTopLeftPosition(100 + dataMaskRenderer.getWidth(), 4 + juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight());
