@@ -2340,8 +2340,10 @@ void ServerMainComponent::check_load_settings(std::shared_ptr<ValueTree> setting
 			if (!child.getProperty("CANDriver").isVoid())
 			{
 				auto index = static_cast<std::uint32_t>(static_cast<int>(child.getProperty("CANDriver")));
+				savedCANDriver = index;
 
-				if (index < parentCANDrivers.size())
+				// Unless --ax141150-port has already assigned channel 0
+				if ((index < parentCANDrivers.size()) && (nullptr == isobus::CANHardwareInterface::get_assigned_can_channel_frame_handler(0)))
 				{
 					isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, parentCANDrivers.at(index));
 					isobus::CANStackLogger::debug("CAN Driver selection loaded from config file.");
@@ -2619,6 +2621,12 @@ void ServerMainComponent::save_settings()
 				hardwareDriverIndex = i;
 				break;
 			}
+		}
+
+		// Keeps the saved choice while --ax141150-port overrides it
+		if (0xFFFFFFFF == hardwareDriverIndex)
+		{
+			hardwareDriverIndex = savedCANDriver;
 		}
 
 		languageCommandSettings.setProperty("AreaUnits", static_cast<int>(languageCommandInterface.get_commanded_area_units()), nullptr);

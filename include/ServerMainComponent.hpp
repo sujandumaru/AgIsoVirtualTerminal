@@ -412,6 +412,7 @@ private:
 	bool scalePoolsToDataMask = false; ///< Scale pools drawn for another data mask size to the reported one
 	bool needToApplyAlwaysOnTop = true; ///< Set when the window still has to be told about the setting
 	juce::String savedWindowState; ///< The window geometry loaded from the settings file
+	std::uint32_t savedCANDriver = 0xFFFFFFFF; ///< The CAN driver selection loaded from the settings file
 	bool needToApplyWindowState = true; ///< Set until the saved geometry has been given to the window
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ServerMainComponent)
