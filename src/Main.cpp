@@ -52,6 +52,9 @@ AgISOVirtualTerminalApplication::MainWindow::MainWindow(juce::String name,
 #else
 	canDrivers.push_back(std::make_shared<isobus::SocketCANInterface>("can0"));
 #endif
+#ifdef ISOBUS_AX141150_AVAILABLE
+	canDrivers.push_back(std::make_shared<isobus::AX141150Plugin>("")); // Given its port when an adapter is picked
+#endif
 
 	jassert(!canDrivers.empty()); // You need some kind of CAN interface to run this program!
 	isobus::CANHardwareInterface::set_number_of_can_channels(1);

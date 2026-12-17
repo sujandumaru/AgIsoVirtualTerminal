@@ -97,6 +97,11 @@ public:
 	static constexpr std::uint32_t KVASER_DRIVER_INDEX = 5; ///< Where the Kvaser driver is in the Windows CAN driver list
 	static constexpr std::uint32_t SOCKETCAN_DRIVER_INDEX = 0; ///< Where the SocketCAN driver is in the Linux CAN driver list
 	static constexpr std::uint32_t CANSUB_DRIVER_INDEX = 6; ///< Where the CANsub driver is in the Windows CAN driver list
+#ifdef JUCE_WINDOWS
+	static constexpr std::uint32_t AX141150_DRIVER_INDEX = 7; ///< Where the Axiomatic AX141150 driver is in the Windows CAN driver list
+#else
+	static constexpr std::uint32_t AX141150_DRIVER_INDEX = 1; ///< Where the Axiomatic AX141150 driver is in the Linux and macOS CAN driver list, after SocketCAN or PEAK PCAN
+#endif
 	static constexpr std::uint32_t NO_DRIVER_INDEX = 0xFFFFFFFF; ///< No driver
 
 	/// @brief Returns how a driver's saved adapter is found again
@@ -113,7 +118,7 @@ public:
 	std::uint32_t get_saved_can_adapter_driver() const;
 
 	/// @brief Remembers the CAN adapter the user picked, and points the driver at it if it can't be pointed later
-	/// @details PCAN and candleLight take their adapter in the constructor, so their entry in the CAN driver list is
+	/// @details PCAN, candleLight and the AX141150 take their adapter in the constructor, so their entry in the CAN driver list is
 	/// replaced, see make_driver_for_adapter(). The CAN interface must be stopped.
 	/// @param[in] driverIndex The index of the driver in the CAN driver list
 	/// @param[in] adapter The picked adapter, or one that isn't set to use the driver's default
@@ -280,9 +285,10 @@ private:
 	/// @brief Looks up the picked CAN adapter in a fresh listing and points the driver in use at it
 	/// @details Kvaser renumbers its channels, so it's pointed at the adapter's current channel, or with no adapter
 	/// picked, at the first connected Kvaser device. A CANsub is pointed at the picked channel, or with none picked,
-	/// at the first channel found. If the picked adapter can't be confirmed, nothing is opened.
+	/// at the first channel found. The AX141150 opens no serial port without a picked adapter, because a Bluetooth
+	/// serial port can belong to any device. If the picked adapter can't be confirmed, nothing is opened.
 	/// @param[out] reason Why the adapter can't be used, if it can't
-	/// @returns `false` if the picked adapter, or for Kvaser and CANsub any device, isn't connected, otherwise `true`
+	/// @returns `false` if the picked adapter, or for Kvaser and CANsub any device, isn't connected, or the AX141150 has no picked adapter, otherwise `true`
 	bool select_saved_can_adapter(std::string &reason);
 
 	/// @brief Reads the saved adapter of a driver from the hardware settings, if one was saved
@@ -296,7 +302,7 @@ private:
 	static void point_cansub_driver(isobus::CANsubPlugin &driver, const std::string &name);
 #endif
 
-	/// @brief Replaces a driver that takes its adapter in the constructor (PCAN, candleLight) with one for an adapter
+	/// @brief Replaces a driver that takes its adapter in the constructor (PCAN, candleLight, AX141150) with one for an adapter
 	/// @details The new driver is assigned to channel 0 if the old one was, so the selected driver is still found in
 	/// the CAN driver list when saving and in the dialog. SocketCAN is renamed instead, and other drivers are left alone.
 	/// The CAN interface must be stopped.

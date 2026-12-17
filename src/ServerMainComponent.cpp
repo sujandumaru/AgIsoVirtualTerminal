@@ -16,6 +16,9 @@
 #ifdef ISOBUS_CANSUB_AVAILABLE
 #include "isobus/hardware_integration/cansub_plugin.hpp"
 #endif
+#ifdef ISOBUS_AX141150_AVAILABLE
+#include "isobus/hardware_integration/axiomatic_ax141150_plugin.hpp"
+#endif
 
 #include "AckSettingsWindow.hpp"
 #include "AlarmMaskAudio.h"
@@ -504,7 +507,7 @@ void ServerMainComponent::getAllCommands(juce::Array<juce::CommandID> &allComman
 	allCommands.add(static_cast<int>(CommandIDs::ScalePoolsToDataMask));
 #ifdef JUCE_WINDOWS
 	allCommands.add(static_cast<int>(CommandIDs::ConfigureCANHardware));
-#elif JUCE_LINUX || JUCE_ANDROID
+#elif JUCE_LINUX || JUCE_MAC || JUCE_ANDROID
 	allCommands.add(static_cast<int>(CommandIDs::ConfigureCANHardware));
 #endif
 }
@@ -1034,7 +1037,7 @@ PopupMenu ServerMainComponent::getMenuForIndex(int index, const juce::String &)
 
 #ifdef JUCE_WINDOWS
 			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::ConfigureCANHardware));
-#elif JUCE_LINUX || JUCE_ANDROID
+#elif JUCE_LINUX || JUCE_MAC || JUCE_ANDROID
 			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::ConfigureCANHardware));
 #endif
 		}
@@ -1463,8 +1466,10 @@ void ServerMainComponent::try_reconnect()
 	{
 		return;
 	}
-	reconnectAttemptTimestamp_ms = isobus::SystemTiming::get_timestamp_ms();
 	start_can_interface();
+	// Counted from the end, because opening a Bluetooth converter that is off blocks this thread for longer than the
+	// interval, which would leave the app no time to react to Stop
+	reconnectAttemptTimestamp_ms = isobus::SystemTiming::get_timestamp_ms();
 
 	if (hasStartBeenCalled)
 	{
@@ -1608,6 +1613,13 @@ void ServerMainComponent::make_driver_for_adapter(std::uint32_t driverIndex, con
 	}
 #endif
 
+#ifdef ISOBUS_AX141150_AVAILABLE
+	if (AX141150_DRIVER_INDEX == driverIndex)
+	{
+		newDriver = std::make_shared<isobus::AX141150Plugin>(name);
+	}
+#endif
+
 #ifdef JUCE_LINUX
 	if ((SOCKETCAN_DRIVER_INDEX == driverIndex) && (!name.empty()))
 	{
@@ -1708,6 +1720,22 @@ bool ServerMainComponent::select_saved_can_adapter(std::string &reason)
 		}
 	}
 #endif
+#ifdef ISOBUS_AX141150_AVAILABLE
+	const bool isAX141150 = (nullptr != std::dynamic_pointer_cast<isobus::AX141150Plugin>(driver));
+
+	if (isAX141150)
+	{
+		if (!hasSavedAdapter)
+		{
+			// A Bluetooth serial port can belong to any device, so none is opened by guess
+			reason = TRANS("Select an adapter").toStdString();
+			return false;
+		}
+		// Windows can give a converter that is paired again another COM port, so it is looked up again
+		devices = isobus::AX141150Plugin::get_available_devices();
+		isListed = true;
+	}
+#endif
 #ifdef JUCE_WINDOWS
 	if ((!isListed) && hasSavedAdapter && (nullptr != std::dynamic_pointer_cast<isobus::PCANBasicWindowsPlugin>(driver)))
 	{
@@ -1766,6 +1794,12 @@ bool ServerMainComponent::select_saved_can_adapter(std::string &reason)
 #endif
 #ifdef ISOBUS_WINDOWSCANDLELIGHT_AVAILABLE
 			if (isCandleLight)
+			{
+				make_driver_for_adapter(driverIndex, match.name);
+			}
+#endif
+#ifdef ISOBUS_AX141150_AVAILABLE
+			if (isAX141150)
 			{
 				make_driver_for_adapter(driverIndex, match.name);
 			}
@@ -1955,18 +1989,6 @@ void ServerMainComponent::check_load_settings(std::shared_ptr<ValueTree> setting
 				std::static_pointer_cast<isobus::TouCANPlugin>(parentCANDrivers.at(2))->reconfigure(0, static_cast<std::uint32_t>(static_cast<int>(child.getProperty("TouCANSerial"))));
 			}
 
-			if (!child.getProperty("CANDriver").isVoid())
-			{
-				auto index = static_cast<std::uint32_t>(static_cast<int>(child.getProperty("CANDriver")));
-
-				if (index < parentCANDrivers.size())
-				{
-					isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, parentCANDrivers.at(index));
-					isobus::CANStackLogger::debug("CAN Driver selection loaded from config file.");
-
-					load_saved_can_adapter(child, index);
-				}
-			}
 #elif JUCE_LINUX
 			if (!child.getProperty("SocketCANInterface").isVoid())
 			{
@@ -1978,11 +2000,29 @@ void ServerMainComponent::check_load_settings(std::shared_ptr<ValueTree> setting
 				std::static_pointer_cast<isobus::SocketCANInterface>(parentCANDrivers.at(0))->set_name("can0");
 				isobus::CANStackLogger::warn("Socket CAN interface name not yet configured. Using default of \"can0\"");
 			}
-			load_saved_can_adapter(child, SOCKETCAN_DRIVER_INDEX);
 #elif JUCE_ANDROID
 			if (!child.getProperty("CANlinkAddress").isVoid())
 			{
 				std::static_pointer_cast<isobus::ProemionCANLinkInterface>(parentCANDrivers.at(0))->set_interface(child.getProperty("CANlinkAddress").toString().toStdString());
+			}
+#endif
+#if !JUCE_ANDROID
+			if (!child.getProperty("CANDriver").isVoid())
+			{
+				auto index = static_cast<std::uint32_t>(static_cast<int>(child.getProperty("CANDriver")));
+
+				if (index < parentCANDrivers.size())
+				{
+					// Linux and macOS assign their first driver at startup, and a channel with a driver can't be assigned another
+					if (nullptr != isobus::CANHardwareInterface::get_assigned_can_channel_frame_handler(0))
+					{
+						isobus::CANHardwareInterface::unassign_can_channel_frame_handler(0);
+					}
+					isobus::CANHardwareInterface::assign_can_channel_frame_handler(0, parentCANDrivers.at(index));
+					isobus::CANStackLogger::debug("CAN Driver selection loaded from config file.");
+
+					load_saved_can_adapter(child, index);
+				}
 			}
 #endif
 			JuceManagedWorkingSetCache::set_softkey_mask_dimension_info(vtSettings.softKeys);
