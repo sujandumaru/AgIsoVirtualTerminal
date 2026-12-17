@@ -96,11 +96,12 @@ public:
 	static constexpr std::uint32_t CANDLELIGHT_DRIVER_INDEX = 4; ///< Where the candleLight driver is in the Windows CAN driver list
 	static constexpr std::uint32_t KVASER_DRIVER_INDEX = 5; ///< Where the Kvaser driver is in the Windows CAN driver list
 	static constexpr std::uint32_t SOCKETCAN_DRIVER_INDEX = 0; ///< Where the SocketCAN driver is in the Linux CAN driver list
+	static constexpr std::uint32_t CANLINK_DRIVER_INDEX = 0; ///< Where the Proemion CANlink driver is in the Android CAN driver list
 	static constexpr std::uint32_t CANSUB_DRIVER_INDEX = 6; ///< Where the CANsub driver is in the Windows CAN driver list
 #ifdef JUCE_WINDOWS
 	static constexpr std::uint32_t AX141150_DRIVER_INDEX = 7; ///< Where the Axiomatic AX141150 driver is in the Windows CAN driver list
 #else
-	static constexpr std::uint32_t AX141150_DRIVER_INDEX = 1; ///< Where the Axiomatic AX141150 driver is in the Linux and macOS CAN driver list, after SocketCAN or PEAK PCAN
+	static constexpr std::uint32_t AX141150_DRIVER_INDEX = 1; ///< Where the Axiomatic AX141150 driver is in the Linux, macOS and Android CAN driver list, after SocketCAN, PEAK PCAN or the Proemion CANlink
 #endif
 	static constexpr std::uint32_t NO_DRIVER_INDEX = 0xFFFFFFFF; ///< No driver
 
@@ -267,8 +268,15 @@ private:
 	/// @brief Tries to start the CAN interface again, once every RECONNECT_INTERVAL_MS
 	void try_reconnect();
 
-	/// @brief Gives up reconnecting, as if the user pressed Stop
+	/// @brief Gives up connecting or reconnecting, as if the user pressed Stop
 	void stop_reconnecting();
+
+	/// @brief Returns if the CAN interface is to be started once the adapter is connected
+	/// @returns `true` while connecting or reconnecting
+	bool is_waiting_for_adapter() const;
+
+	/// @brief Notes how a reconnect attempt ended, and when, for the next one
+	void finish_reconnect_attempt();
 
 	/// @brief Stops the CAN interface, keeps the configured frame handlers and resets the started state
 	void stop_can_interface();
@@ -310,8 +318,20 @@ private:
 	/// @param[in] name The `name` of the adapter in the driver's listing, or empty for the driver's default
 	void make_driver_for_adapter(std::uint32_t driverIndex, const std::string &name);
 
-	/// @brief Starts the CAN interface, and stops it again with an alert if a channel could not be opened
+	/// @brief Starts the CAN interface. On Android the AX141150 is connected in the background first.
 	void start_can_interface();
+
+	/// @brief Opens the channels, and stops the CAN interface again with an alert if one could not be opened
+	void open_can_interface();
+
+#if JUCE_ANDROID
+	/// @brief Starts the CAN interface on a driver that finished connecting, unless Stop was pressed meanwhile
+	/// @param[in] driver The driver, or nullptr if it is gone
+	void on_can_driver_connected(const std::shared_ptr<isobus::CANHardwarePlugin> &driver);
+#endif
+
+	/// @brief Cancels connecting in the background, if that is going on
+	void cancel_connecting();
 
 	void clear_iso_data();
 
@@ -365,7 +385,8 @@ private:
 	bool autostart = false;
 	bool hasStartBeenCalled = false;
 	bool isReconnecting = false; ///< The adapter was lost and the CAN interface is started again when it is back
-	bool canReconnecting = false; ///< isReconnecting as the status indicator last showed it
+	std::shared_ptr<isobus::CANHardwarePlugin> connectingDriver; ///< The driver that is connecting in the background, or nullptr
+	bool canReconnecting = false; ///< is_waiting_for_adapter() as the status indicator last showed it
 	std::uint32_t reconnectAttemptTimestamp_ms = 0;
 	juce::Component::SafePointer<ServerMainComponent> wakeTarget{ this }; // Made before the CAN thread starts, as JUCE sets up a weak reference holder without a lock
 	bool alarmAckKeyPressed = false;

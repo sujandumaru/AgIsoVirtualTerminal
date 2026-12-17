@@ -29,7 +29,7 @@
 #include "isobus/hardware_integration/proemion_canlink_interface.hpp"
 #endif
 #ifdef ISOBUS_AX141150_AVAILABLE
-#include "isobus/hardware_integration/axiomatic_ax141150_plugin.hpp"
+#include "AX141150Driver.hpp"
 #endif
 
 ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &parent, std::vector<std::shared_ptr<isobus::CANHardwarePlugin>> &canDrivers) :
@@ -53,7 +53,6 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 	};
 	addAndMakeVisible(cancelButton);
 
-#if !JUCE_ANDROID
 	hardwareInterfaceSelector.setName("Hardware Interface");
 	hardwareInterfaceSelector.setTextWhenNothingSelected(TRANS("Select Hardware Interface"));
 
@@ -65,6 +64,8 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 #endif
 #elif JUCE_LINUX
 	hardwareInterfaceSelector.addItemList({ "SocketCAN", "Axiomatic AX141150" }, 1);
+#elif JUCE_ANDROID
+	hardwareInterfaceSelector.addItemList({ "Proemion CANlink", "Axiomatic AX141150" }, 1);
 #else
 	hardwareInterfaceSelector.addItemList({ "PEAK PCAN USB", "Axiomatic AX141150" }, 1);
 #endif
@@ -90,7 +91,6 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 		repaint();
 	};
 	addAndMakeVisible(hardwareInterfaceSelector);
-#endif
 
 #ifdef JUCE_WINDOWS
 	auto inputFilter = new TextEditor::LengthAndCharacterRestriction(10, "1234567890");
@@ -123,16 +123,17 @@ ConfigureHardwareComponent::ConfigureHardwareComponent(ConfigureHardwareWindow &
 	adapterNote.setTopLeftPosition(10, adapterY + 36);
 	addChildComponent(adapterNote);
 
-	update_adapter_list();
 #if JUCE_ANDROID
 	canlinkAddressEditor.setName("CANlink Address");
 	canlinkAddressEditor.setText(std::static_pointer_cast<isobus::ProemionCANLinkInterface>(parentCANDrivers.at(0))->get_interface());
 	canlinkAddressEditor.setTextToShowWhenEmpty(TRANS("IP address, optionally with :port (default port 30000)"), getLookAndFeel().findColour(TextEditor::textColourId).withAlpha(0.5f));
 	canlinkAddressEditor.setInputFilter(new TextEditor::LengthAndCharacterRestriction(64, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:"), true);
 	canlinkAddressEditor.setSize(getWidth() - 20, 30);
-	canlinkAddressEditor.setTopLeftPosition(10, 80);
-	addAndMakeVisible(canlinkAddressEditor);
+	canlinkAddressEditor.setTopLeftPosition(10, adapterY);
+	addChildComponent(canlinkAddressEditor);
 #endif
+
+	update_adapter_list();
 	okButton.onClick = [this]() {
 		apply_selection();
 	};
@@ -213,7 +214,7 @@ std::vector<isobus::CANDeviceInfo> ConfigureHardwareComponent::list_adapters(std
 #ifdef ISOBUS_AX141150_AVAILABLE
 	if (ServerMainComponent::AX141150_DRIVER_INDEX == driverIndex)
 	{
-		return isobus::AX141150Plugin::get_available_devices();
+		return AX141150Driver::get_available_devices();
 	}
 #endif
 	(void)driverIndex;
@@ -283,17 +284,17 @@ SavedCANAdapter ConfigureHardwareComponent::adapter_for_item(int itemID) const
 
 std::uint32_t ConfigureHardwareComponent::selected_driver_index() const
 {
-#if !JUCE_ANDROID
 	return static_cast<std::uint32_t>(hardwareInterfaceSelector.getSelectedId() - 1);
-#else
-	return 0; // The only driver
-#endif
 }
 
 void ConfigureHardwareComponent::update_adapter_list()
 {
 	const auto driverIndex = selected_driver_index();
 	const bool canList = can_list_adapters(driverIndex);
+
+#if JUCE_ANDROID
+	canlinkAddressEditor.setVisible(ServerMainComponent::CANLINK_DRIVER_INDEX == driverIndex);
+#endif
 
 	// What the user picked is kept when the list is refreshed, and looked up again as Start does, because the
 	// listed names of Kvaser and candleLight adapters change when devices are plugged in or removed
@@ -415,7 +416,11 @@ void ConfigureHardwareComponent::update_adapter_list()
 	{
 		if (ServerMainComponent::AX141150_DRIVER_INDEX == driverIndex)
 		{
+#if JUCE_ANDROID
+			adapterNote.setText(TRANS("No paired Bluetooth devices found. Pair the AX141150 in the Android Bluetooth settings and allow this app to use nearby devices, then press Refresh."), dontSendNotification);
+#else
 			adapterNote.setText(TRANS("No Bluetooth serial port found. Pair the AX141150 with this computer, then press Refresh."), dontSendNotification);
+#endif
 		}
 		else
 		{
@@ -458,8 +463,11 @@ void ConfigureHardwareComponent::apply_selection()
 		isobus::CANStackLogger::info("Selected the CAN adapter " + can_interface_text(adapter.name, adapter.description));
 	}
 #if JUCE_ANDROID
-	std::static_pointer_cast<isobus::ProemionCANLinkInterface>(parentCANDrivers.at(0))->set_interface(canlinkAddressEditor.getText().trim().toStdString());
-	isobus::CANStackLogger::info("Updated the CANlink address to: " + canlinkAddressEditor.getText().trim().toStdString());
+	if (ServerMainComponent::CANLINK_DRIVER_INDEX == driverIndex)
+	{
+		std::static_pointer_cast<isobus::ProemionCANLinkInterface>(parentCANDrivers.at(driverIndex))->set_interface(canlinkAddressEditor.getText().trim().toStdString());
+		isobus::CANStackLogger::info("Updated the CANlink address to: " + canlinkAddressEditor.getText().trim().toStdString());
+	}
 #endif
 	parentWindow.parentServer.save_settings();
 	parentWindow.exitModalState(1);
@@ -474,28 +482,24 @@ void ConfigureHardwareComponent::paint(Graphics &graphics)
 	graphics.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
 	graphics.setColour(getLookAndFeel().findColour(Label::textColourId));
 	graphics.setFont(16.0f);
-#if JUCE_ANDROID
-	graphics.drawFittedText(TRANS("Enter the address of the Proemion CANlink to connect to over WiFi"), 10, 10, bounds.getWidth() - 20, 54, Justification::centredTop, 3);
-#else
 	graphics.drawFittedText(TRANS("Select the CAN driver to use"), 10, 10, bounds.getWidth() - 20, 36, Justification::centredTop, 2);
-#endif
 
 	graphics.setFont(12.0f);
 
-#if JUCE_ANDROID
-	graphics.drawFittedText(TRANS("CANlink IP Address"), canlinkAddressEditor.getBounds().getX(), canlinkAddressEditor.getBounds().getY() - 14, canlinkAddressEditor.getBounds().getWidth(), 12, Justification::centredLeft, 1);
-#else
 	graphics.drawFittedText(TRANS("Hardware Driver"), hardwareInterfaceSelector.getBounds().getX(), hardwareInterfaceSelector.getBounds().getY() - 14, hardwareInterfaceSelector.getBounds().getWidth(), 12, Justification::centredLeft, 1);
 
 	if (touCANSerialEditor.isVisible())
 	{
 		graphics.drawFittedText(TRANS("TouCAN Serial Number"), touCANSerialEditor.getBounds().getX(), touCANSerialEditor.getBounds().getY() - 14, touCANSerialEditor.getBounds().getWidth(), 12, Justification::centredLeft, 1);
 	}
+	else if (canlinkAddressEditor.isVisible())
+	{
+		graphics.drawFittedText(TRANS("CANlink IP Address"), canlinkAddressEditor.getBounds().getX(), canlinkAddressEditor.getBounds().getY() - 14, canlinkAddressEditor.getBounds().getWidth(), 12, Justification::centredLeft, 1);
+	}
 	else if (adapterSelector.isVisible())
 	{
 		graphics.drawFittedText(TRANS("Adapter"), adapterSelector.getBounds().getX(), adapterSelector.getBounds().getY() - 14, adapterSelector.getBounds().getWidth(), 12, Justification::centredLeft, 1);
 	}
-#endif
 }
 
 void ConfigureHardwareComponent::resized()

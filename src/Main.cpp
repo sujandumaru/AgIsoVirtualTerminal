@@ -7,6 +7,9 @@
 
 #include "Main.hpp"
 #include "Settings.hpp"
+#ifdef ISOBUS_AX141150_AVAILABLE
+#include "AX141150Driver.hpp"
+#endif
 
 #if JUCE_ANDROID
 #include "PhoneLayoutComponent.hpp"
@@ -53,7 +56,7 @@ AgISOVirtualTerminalApplication::MainWindow::MainWindow(juce::String name,
 	canDrivers.push_back(std::make_shared<isobus::SocketCANInterface>("can0"));
 #endif
 #ifdef ISOBUS_AX141150_AVAILABLE
-	canDrivers.push_back(std::make_shared<isobus::AX141150Plugin>("")); // Given its port when an adapter is picked
+	canDrivers.push_back(std::make_shared<AX141150Driver>("")); // Given its port when an adapter is picked
 #endif
 
 	jassert(!canDrivers.empty()); // You need some kind of CAN interface to run this program!
