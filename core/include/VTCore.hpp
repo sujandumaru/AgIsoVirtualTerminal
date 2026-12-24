@@ -36,7 +36,7 @@ public:
 	enum class ReleaseReason
 	{
 		Released,
-		Aborted ///< A version 4 or later VT reports it as such
+		Aborted ///< A version 4 or later VT reports it as such to a version 4 or later client
 	};
 
 	/// @brief Creates the server and initializes it. Start CAN only once the window is built, as any received message can call it.
@@ -381,6 +381,12 @@ private:
 
 	/// @brief Logs each version of the client that is not offered, because an older version stored it in several files
 	static void log_retired_versions(const VersionStorage &storage, std::size_t labelLength, isobus::NAME clientNAME);
+
+	/// @brief Checks if a client was written for a VT version, or for a later one
+	/// @param[in] workingSet The working set of the client
+	/// @param[in] version The version to compare with, 3 or later
+	/// @returns True if the client reported that version or a later one, false for a client of version 2 or older
+	static bool is_client_version_or_later(const std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> &workingSet, VTVersion version);
 
 	/// @brief Returns true if the object is an Alarm Mask
 	static bool is_alarm_mask(const std::shared_ptr<isobus::VTObject> &mask);

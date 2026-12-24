@@ -492,10 +492,13 @@ void VTCore::set_button_held(std::shared_ptr<isobus::VirtualTerminalServerManage
 
 void VTCore::release_held_buttons(HeldKind kind, ReleaseReason reason)
 {
-	const auto activationCode = ((ReleaseReason::Aborted == reason) && (settings.version >= VTVersion::Version4)) ? KeyActivationCode::ButtonPressAborted : KeyActivationCode::ButtonUnlatchedOrReleased;
+	const bool canSendAborted = (ReleaseReason::Aborted == reason) && (settings.version >= VTVersion::Version4);
 
 	const auto releasedButtons = std::stable_partition(heldButtons.begin(), heldButtons.end(), [kind](const HeldButtonData &button) { return kind != button.kind; });
-	std::for_each(releasedButtons, heldButtons.end(), [this, activationCode](const HeldButtonData &button) { send_held_button_activation(button, activationCode); });
+	std::for_each(releasedButtons, heldButtons.end(), [this, canSendAborted](const HeldButtonData &button) {
+		const bool sendAborted = canSendAborted && is_client_version_or_later(button.associatedWorkingSet, VTVersion::Version4);
+		send_held_button_activation(button, sendAborted ? KeyActivationCode::ButtonPressAborted : KeyActivationCode::ButtonUnlatchedOrReleased);
+	});
 	heldButtons.erase(releasedButtons, heldButtons.end());
 }
 
@@ -1272,6 +1275,14 @@ void VTCore::log_retired_versions(const VersionStorage &storage, std::size_t lab
 		isobus::CANStackLogger::info("[VT Server]: Not offering version \"" + std::string(label.begin(), label.end()) + "\" of client " + VersionStorage::get_client_folder_name(clientNAME) +
 		                             ", an older version stored it in several files. The client has to upload its object pool again.");
 	}
+}
+
+bool VTCore::is_client_version_or_later(const std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> &workingSet, VTVersion version)
+{
+	constexpr std::uint8_t VERSION_2_OR_OLDER = 0xFF;
+	const std::uint8_t clientVersion = workingSet->get_working_set_version();
+
+	return (VERSION_2_OR_OLDER != clientVersion) && (clientVersion >= get_vt_version_byte(version));
 }
 
 bool VTCore::is_alarm_mask(const std::shared_ptr<isobus::VTObject> &mask)

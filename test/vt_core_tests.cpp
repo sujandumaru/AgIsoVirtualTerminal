@@ -688,13 +688,30 @@ protected:
 		return true;
 	}
 
-	bool start_client(std::uint8_t address)
+	void send_working_set_master(std::uint8_t address)
+	{
+		constexpr std::uint32_t WORKING_SET_MASTER_PGN = 0xFE0D;
+		isobus::CANMessageFrame announcement = {};
+
+		announcement.channel = 0;
+		announcement.identifier = (7U << 26) | (WORKING_SET_MASTER_PGN << 8) | address;
+		announcement.isExtendedFrame = true;
+		announcement.dataLength = 8;
+		std::fill(std::begin(announcement.data), std::end(announcement.data), static_cast<std::uint8_t>(0xFF));
+		announcement.data[0] = 1;
+		clientBus.write_frame(announcement);
+	}
+
+	// A version of 0xFF is a client of version 2 or older
+	bool start_client(std::uint8_t address, std::uint8_t version = 5)
 	{
 		if (!claim_address(address))
 		{
 			return false;
 		}
-		send(address, { 0xFF, 0x01, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+		// The server ignores the maintenance message of a version 2 client that didn't announce itself
+		send_working_set_master(address);
+		send(address, { 0xFF, 0x01, version, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
 		return true;
 	}
 
@@ -718,7 +735,7 @@ protected:
 	}
 
 	// Returns the client's working set, or nullptr if its object pool did not parse
-	WorkingSetPtr connect_client(std::uint8_t address, const Bytes &pool = TEST_POOL)
+	WorkingSetPtr connect_client(std::uint8_t address, const Bytes &pool = TEST_POOL, std::uint8_t version = 5)
 	{
 		const isobus::NAME name = client_name(address);
 
@@ -728,7 +745,7 @@ protected:
 			return nullptr;
 		}
 
-		if (!start_client(address))
+		if (!start_client(address, version))
 		{
 			return nullptr;
 		}
@@ -1452,6 +1469,48 @@ TEST_F(VTCoreBusTests, AnAbortedPressIsSentAsAbortedFromVersion4)
 	const auto version4 = read_all_from_server(0x01);
 	ASSERT_EQ(1U, version4.size());
 	EXPECT_EQ(3, version4.front().data[1]);
+}
+
+TEST_F(VTCoreBusTests, AnAbortedPressIsSentAsReleasedToAClientBelowVersion4)
+{
+	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version5;
+	const auto version2 = connect_client(0x63, TEST_POOL, 0xFF);
+	const auto version3 = connect_client(0x64, TEST_POOL, 3);
+	ASSERT_NE(nullptr, version2);
+	ASSERT_NE(nullptr, version3);
+	drain_client_bus();
+
+	for (const auto &workingSet : { version2, version3 })
+	{
+		const int address = workingSet->get_control_function()->get_address();
+
+		core.set_button_held(workingSet, 5, 1000, 1, VTCore::HeldKind::Button);
+		core.release_held_buttons(VTCore::HeldKind::Button, VTCore::ReleaseReason::Aborted);
+		const auto released = read_all_from_server(0x01);
+		ASSERT_EQ(1U, released.size()) << "client " << address;
+		EXPECT_EQ(0, released.front().data[1]) << "client " << address;
+	}
+}
+
+TEST_F(VTCoreBusTests, EachClientGetsTheAbortCodeOfItsOwnVersion)
+{
+	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version5;
+	const auto version4 = connect_client(0x65, TEST_POOL, 4);
+	const auto version3 = connect_client(0x66, TEST_POOL, 3);
+	ASSERT_NE(nullptr, version4);
+	ASSERT_NE(nullptr, version3);
+	drain_client_bus();
+
+	core.set_button_held(version4, 5, 1000, 1, VTCore::HeldKind::Button);
+	core.set_button_held(version3, 5, 1000, 1, VTCore::HeldKind::Button);
+	core.release_held_buttons(VTCore::HeldKind::Button, VTCore::ReleaseReason::Aborted);
+
+	const auto released = read_all_from_server(0x01);
+	ASSERT_EQ(2U, released.size());
+	EXPECT_EQ(0x65, destination_of(released.front()));
+	EXPECT_EQ(3, released.front().data[1]);
+	EXPECT_EQ(0x66, destination_of(released.back()));
+	EXPECT_EQ(0, released.back().data[1]);
 }
 
 TEST_F(VTCoreBusTests, ReleasingAButtonKeepsTheSoftKeyHeld)
