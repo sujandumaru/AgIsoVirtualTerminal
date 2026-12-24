@@ -1048,21 +1048,21 @@ void VTCore::focus_object(std::shared_ptr<isobus::VirtualTerminalServerManagedWo
 	}
 }
 
-// VT version 6 lets a working set that is not selectable show alarms.
-// The working set has to be version 6 too, but the stack doesn't keep the version it reports.
+// A working set that is not selectable can show alarms only when both it and the VT are version 6 or later
 bool VTCore::can_show_alarm(const std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> &workingSet) const
 {
 	const auto workingSetObject = std::static_pointer_cast<isobus::WorkingSet>(workingSet->get_working_set_object());
 
 	return (nullptr != workingSetObject) &&
 	  is_alarm_mask(get_active_mask(workingSet)) &&
-	  (workingSetObject->get_selectable() || (6 <= get_vt_version_byte(get_version())));
+	  (workingSetObject->get_selectable() || ((get_version() >= VTVersion::Version6) && is_client_version_or_later(workingSet, VTVersion::Version6)));
 }
 
 // Resending the same alarm mask keeps its place in the queue
 void VTCore::record_alarm_activation(const std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> &workingSet, std::uint16_t mask)
 {
-	if (!is_alarm_mask(workingSet->get_object_by_id(mask)))
+	// A refused alarm must not turn up later, when its working set reports another version
+	if (!is_alarm_mask(workingSet->get_object_by_id(mask)) || !can_show_alarm(workingSet))
 	{
 		alarmActivationOrder.erase(workingSet);
 	}

@@ -758,6 +758,13 @@ protected:
 		return (parsedSuccessfully && (window.drawnWorkingSets.end() != found)) ? *found : nullptr;
 	}
 
+	static Bytes unselectable_pool()
+	{
+		Bytes pool = TEST_POOL;
+		pool.at(4) = 0x00;
+		return pool;
+	}
+
 	void send_get_memory(std::uint8_t address, std::uint32_t size)
 	{
 		send(address, { 0xC0, 0xFF, static_cast<std::uint8_t>(size), static_cast<std::uint8_t>(size >> 8), static_cast<std::uint8_t>(size >> 16), static_cast<std::uint8_t>(size >> 24), 0xFF, 0xFF });
@@ -1356,9 +1363,7 @@ TEST_F(VTCoreBusTests, AMaskChangeQueuedBeforeThePoolWasDeletedIsIgnored)
 TEST_F(VTCoreBusTests, TheEndOfAnUnselectableWorkingSetsAlarmClearsTheScreen)
 {
 	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version6;
-	Bytes unselectablePool = TEST_POOL;
-	unselectablePool.at(4) = 0x00;
-	const auto workingSet = connect_client(0x39, unselectablePool);
+	const auto workingSet = connect_client(0x39, unselectable_pool(), 6);
 	ASSERT_NE(nullptr, workingSet);
 	ASSERT_EQ(nullptr, core.get_active_working_set());
 
@@ -1374,6 +1379,60 @@ TEST_F(VTCoreBusTests, TheEndOfAnUnselectableWorkingSetsAlarmClearsTheScreen)
 	const auto cleared = window.index_of("working_set_cleared", nullptr);
 	EXPECT_LE(0, cleared);
 	EXPECT_LT(cleared, window.index_of("update_ack_button_visibility", nullptr));
+}
+
+TEST_F(VTCoreBusTests, OnlyAVersion6ClientThatIsNotSelectableShowsItsAlarm)
+{
+	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version6;
+	const auto version5 = connect_client(0x67, unselectable_pool(), 5);
+	const auto version6 = connect_client(0x68, unselectable_pool(), 6);
+	ASSERT_NE(nullptr, version5);
+	ASSERT_NE(nullptr, version6);
+
+	ASSERT_TRUE(change_active_mask(0x67, 2000));
+	window.run_posted();
+	EXPECT_EQ(nullptr, core.get_active_working_set());
+
+	ASSERT_TRUE(change_active_mask(0x68, 2000));
+	window.run_posted();
+	EXPECT_EQ(version6, core.get_active_working_set());
+}
+
+TEST_F(VTCoreBusTests, ARefusedAlarmIsNotShownLater)
+{
+	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version6;
+	const auto hidden = connect_client(0x69, unselectable_pool(), 5);
+	const auto selectable = connect_client(0x6A);
+	ASSERT_NE(nullptr, hidden);
+	ASSERT_NE(nullptr, selectable);
+	ASSERT_TRUE(change_active_mask(0x69, 2000));
+	window.run_posted();
+	ASSERT_EQ(selectable, core.get_active_working_set());
+
+	// From now on its alarms can be shown, but this one was refused before
+	send(0x69, { 0xFF, 0x00, 0x06, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF });
+	ASSERT_TRUE(pump_until([&hidden] { return 6 == hidden->get_working_set_version(); }));
+	ASSERT_TRUE(change_active_mask(0x6A, 2000));
+	window.run_posted();
+
+	EXPECT_EQ(selectable, core.get_active_working_set());
+}
+
+TEST_F(VTCoreBusTests, TheMaskChangeOfARefusedAlarmIsAnsweredWithoutAnError)
+{
+	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version6;
+	ASSERT_NE(nullptr, connect_client(0x6B, unselectable_pool(), 5));
+	drain_client_bus();
+
+	ASSERT_TRUE(change_active_mask(0x6B, 2000));
+	window.run_posted();
+
+	EXPECT_EQ(nullptr, core.get_active_working_set());
+	const auto responses = read_all_from_server(0xAD);
+	ASSERT_EQ(1U, responses.size());
+	EXPECT_EQ(0x6B, destination_of(responses.front()));
+	EXPECT_EQ(2000, word_at(responses.front(), 1));
+	EXPECT_EQ(0, responses.front().data[3]);
 }
 
 TEST_F(VTCoreBusTests, AnEscReturnsTheAbortedObjectId)
