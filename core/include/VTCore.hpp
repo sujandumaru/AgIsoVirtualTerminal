@@ -376,8 +376,11 @@ private:
 	/// @param[in] touchState The touch state to report
 	void send_pointing_event(KeyActivationCode touchState);
 
-	// VT version 3 and prior can't report a Button or Key as selected
-	bool can_report_focus(std::shared_ptr<isobus::VTObject> object) const;
+	/// @brief Checks if a client can be told that an object is selected, as a Button or Key can't be before version 4
+	/// @param[in] workingSet The working set of the client
+	/// @param[in] object The selected or deselected object, or nullptr
+	/// @returns True if the object can be reported, for a Button or Key only when both the VT and the client are version 4 or later
+	bool can_report_focus(const std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> &workingSet, const std::shared_ptr<isobus::VTObject> &object) const;
 
 	/// @brief Logs each version of the client that is not offered, because an older version stored it in several files
 	static void log_retired_versions(const VersionStorage &storage, std::size_t labelLength, isobus::NAME clientNAME);

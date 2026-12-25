@@ -1746,9 +1746,9 @@ class VTCoreTouchTests : public VTCoreBusTests
 protected:
 	using Messages = std::vector<std::array<std::uint16_t, 4>>;
 
-	bool connect_touched_client(std::uint8_t address)
+	bool connect_touched_client(std::uint8_t address, std::uint8_t version = 5)
 	{
-		workingSet = connect_client(address);
+		workingSet = connect_client(address, TEST_POOL, version);
 		return nullptr != workingSet;
 	}
 
@@ -1902,6 +1902,28 @@ TEST_F(VTCoreTouchTests, AVersion3VTDoesNotFocusATouchedButton)
 
 	EXPECT_TRUE(read_selections().empty());
 	EXPECT_EQ(isobus::NULL_OBJECT_ID, workingSet->get_object_focus());
+}
+
+TEST_F(VTCoreTouchTests, ATouchedButtonOfAVersion3ClientIsNotFocused)
+{
+	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version5;
+	ASSERT_TRUE(connect_touched_client(0x6C, 3));
+
+	touch(4000);
+
+	EXPECT_TRUE(read_selections().empty());
+	EXPECT_EQ(isobus::NULL_OBJECT_ID, workingSet->get_object_focus());
+}
+
+TEST_F(VTCoreTouchTests, ATouchedButtonOfAVersion4ClientIsFocused)
+{
+	core.get_settings().version = isobus::VirtualTerminalBase::VTVersion::Version5;
+	ASSERT_TRUE(connect_touched_client(0x6D, 4));
+
+	touch(4000);
+
+	EXPECT_EQ((Messages{ { 0x6D, 4000, 1, 0 } }), read_selections());
+	EXPECT_EQ(4000, workingSet->get_object_focus());
 }
 
 class VTCoreLanguageTests : public VTCoreBusTests
